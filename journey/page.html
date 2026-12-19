@@ -514,49 +514,86 @@ slider.oninput = () => { time = Math.min(+slider.value, 23.999); playing = false
 const dayStrip = () => slider.style.setProperty('--day', 'linear-gradient(90deg,' + [...pals, { ...pals[0], t: 24 }].map(p => {
   const o = DATA.sky * 3; return `rgb(${p.off[o]},${p.off[o + 1]},${p.off[o + 2]}) ${(p.t / 24 * 100).toFixed(1)}%`; }).join(',') + ')');
 
-// ================================================================ sound: slow, soft keys, made as they play. They rest when the colours stop.
+// ================================================================ sound: slow, soft keys, made by the page itself. They rest when the colours stop.
 // Four chords, a bass note, a few notes of tune. The hour only leans on it: fewer notes at night, a few more by day.
-const CHORDS = [[41, 57, 60, 64, 67], [40, 55, 60, 64, 71], [38, 53, 57, 60, 64], [45, 55, 60, 64, 67]], TUNE = [72, 74, 76, 79, 81, 84], BAR = 9, LOUD = .68;
-const FELT = [[1, 1], [2.001, .26], [3.004, .09], [4.01, .03]], GLASS = [[1, 1], [2.004, .22], [3.01, .10], [5.4, .02]];
-const hz = m => 440 * 2 ** ((m - 69) / 12), pickOf = a => a[Math.floor(Math.random() * a.length)];
-function strike(c, to, t, m, vol, parts, rise, fall) {                // a few pure tones, each dying at its own pace
-  parts.forEach(([mul, amp], i) => {
-    const o = c.createOscillator(), v = c.createGain(), d = fall / (1 + i * .9); o.frequency.value = hz(m) * mul;
-    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol * amp, t + rise); v.gain.setTargetAtTime(0, t + rise, d / 4);
-    o.connect(v).connect(to); o.start(t); o.stop(t + rise + d * 2);
-  });
-}
-function bar(c, to, t, ch, day) {
-  strike(c, to, t, ch[0], .20, FELT, .012, 9);
-  ch.slice(1).forEach((m, i) => strike(c, to, t + .75 * (i + 1) + Math.random() * .05, m, .105 - i * .010, FELT, .010, 6));
+// A phone cannot work out the long echo while it plays: it falls behind, and that is heard as crackle. So a worker prepares each
+// stretch of music beforehand, echo and all, and the page only plays it back.
+const CHORDS = [[41, 57, 60, 64, 67], [40, 55, 60, 64, 71], [38, 53, 57, 60, 64], [45, 55, 60, 64, 67]], TUNE = [72, 74, 76, 79, 81, 84], BAR = 9, LOUD = .68, RATE = 24000;
+const FELT = [[1, 1], [2.001, .26], [3.004, .09], [4.01, .03]], GLASS = [[1, 1], [2.004, .22], [3.01, .10], [5.4, .02]], pickOf = a => a[Math.floor(Math.random() * a.length)];
+function barNotes(ch, day) {                                           // when, which key, how loud, which tone, how soon it is there, how long it lasts
+  const q = [[0, ch[0], .20, FELT, .012, 9]];
+  ch.slice(1).forEach((m, i) => q.push([.75 * (i + 1) + Math.random() * .05, m, .105 - i * .010, FELT, .010, 6]));
   const n = 1 + Math.round(day * 2 + Math.random()); let at = 4.1, k = Math.floor(Math.random() * 4) + (day > .5 ? 1 : 0);
-  for (let i = 0; i < n; i++) { strike(c, to, t + at, TUNE[k], .085, FELT, .010, 5); at += pickOf([.75, 1.5, 1.5]); k = clamp(k + pickOf([-2, -1, -1, 1]), 0, 5); }
+  for (let i = 0; i < n; i++) { q.push([at, TUNE[k], .085, FELT, .010, 5]); at += pickOf([.75, 1.5, 1.5]); k = clamp(k + pickOf([-2, -1, -1, 1]), 0, 5); }
+  return q;
 }
-function room(c, out) {                                                // a large soft room, made from fading noise
-  const bus = c.createGain(), wet = c.createGain(), echo = c.createConvolver(), soft = c.createBiquadFilter(), thin = c.createBiquadFilter();
-  const n = Math.floor(c.sampleRate * 5), b = c.createBuffer(2, n, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { const x = i / n; y += ((Math.random() * 2 - 1) - y) * (.5 - .42 * x); d[i] = y * Math.min(1, i / 900) * (1 - x) ** 3.2; } }
-  echo.buffer = b; soft.type = 'lowpass'; soft.frequency.value = 3200; wet.gain.value = .8;
-  thin.type = 'highpass'; thin.frequency.value = 220;                  // no low notes in the echo, or they pile up
-  bus.connect(soft); soft.connect(out); soft.connect(thin).connect(echo).connect(wet).connect(out);
-  return bus;
+function studio() {                                                    // runs in the worker
+  const N = 1 << 19, cos = new Float64Array(N / 2), sin = new Float64Array(N / 2); let room = null, rate = 0;
+  for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / N); sin[i] = Math.sin(2 * Math.PI * i / N); }
+  function fft(re, im) {
+    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let q = re[i]; re[i] = re[j]; re[j] = q; q = im[i]; im[i] = im[j]; im[j] = q; } }
+    for (let n = 2; n <= N; n <<= 1) {
+      const h = n >> 1, s = N / n;
+      for (let a = 0; a < N; a += n) for (let k = 0, w = 0; k < h; k++, w += s) { const p = a + k, q = p + h, x = re[q] * cos[w] + im[q] * sin[w], y = im[q] * cos[w] - re[q] * sin[w]; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; }
+    }
+  }
+  function filter(x, high, f) {                                        // the browser's own low-pass and high-pass, by the same sums
+    const w = 2 * Math.PI * f / rate, c = Math.cos(w), al = Math.sin(w) / (2 * 10 ** (1 / 20)), a0 = 1 + al, b1 = (high ? -(1 + c) : 1 - c) / a0, b0 = (high ? -b1 : b1) / 2, a1 = -2 * c / a0, a2 = (1 - al) / a0, y = new Float64Array(N);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < N; i++) { const v = b0 * x[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+    return y;
+  }
+  function makeRoom() {                                                // a large soft room, made from fading noise. Left is the real part, right the imaginary one: both in one go
+    const n = rate * 10, side = [0, 1].map(() => { const d = new Float64Array(n); let y = 0; for (let i = 0; i < n; i++) { const x = i / n; y += ((Math.random() * 2 - 1) - y) * (.5 - .42 * x); d[i] = y * Math.min(1, i / 900) * (1 - x) ** 3.2; } return d; });
+    let e = 0; for (const d of side) for (const v of d) e += v * v;
+    const loud = .8 * .00125 * 44100 / (rate * 2) / Math.sqrt(e / (2 * n)), out = [new Float64Array(N), new Float64Array(N)];
+    side.forEach((d, c) => { for (let i = 1; i < n / 2 - 1; i++) out[c][i] = (d[2 * i - 1] * .5 + d[2 * i] + d[2 * i + 1] * .5) * loud; });
+    fft(...out); return out;
+  }
+  onmessage = ({ data: { id, notes, r } }) => {
+    if (rate !== r) { rate = r; room = makeRoom(); }
+    const x = new Float64Array(N);
+    for (const [t, m, vol, parts, rise, fall] of notes) parts.forEach(([mul, amp], i) => {
+      const w = 2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * mul / rate, c = Math.cos(w), s = Math.sin(w), d = fall / (1 + i * .9), up = Math.round(rise * rate), fade = Math.exp(-4 / (d * rate)), from = Math.round(t * rate), to = Math.min(N, from + Math.round((rise + d * 2) * rate));
+      if (w > 3) return; let a = 1, b = 0, v = 0;
+      for (let q = from; q < to; q++) { v = q - from < up ? vol * amp * (q - from) / up : q - from === up ? vol * amp : v * fade; x[q] += b * v; const a1 = a * c - b * s; b = a * s + b * c; a = a1; }
+    });
+    const dry = filter(x, false, 3200), re = filter(dry, true, 220), im = new Float64Array(N), [hr, hi] = room;
+    fft(re, im); for (let i = 0; i < N; i++) { const a = re[i], b = im[i]; re[i] = a * hr[i] - b * hi[i]; im[i] = -(a * hi[i] + b * hr[i]); }   // turned round, the same sums lead back
+    fft(re, im);
+    const len = Math.min(N, Math.round((Math.max(...notes.map(q => q[0] + q[5])) + 6) * rate)), L = new Float32Array(len), R = new Float32Array(len), end = rate;
+    for (let i = 0; i < len; i++) { const g = Math.min(1, (len - i) / end); L[i] = (dry[i] + re[i] / N) * g; R[i] = (dry[i] - im[i] / N) * g; }
+    postMessage({ id, L, R }, [L.buffer, R.buffer]);
+  };
 }
-let ac = null, master = null, keys = null, on = false, nextBar = 0, chord = 0;
-const daylight = () => every > .5 ? 1 : clamp(1 - (Math.abs(time - 13) - 4) / 4, 0, 1);
-function compose() {                                                   // always one bar ahead
+let ac = null, master = null, maker = null, on = false, nextBar = 0, chord = 0, ready = null, asked = false, loud = -1;
+const bells = [], daylight = () => every > .5 ? 1 : clamp(1 - (Math.abs(time - 13) - 4) / 4, 0, 1);
+function prepare() {                                                   // the next stretch, then, once, the five small bells
+  if (!maker) {
+    maker = new Worker(URL.createObjectURL(new Blob(['(' + studio + ')()'], { type: 'text/javascript' })));
+    maker.onmessage = ({ data: q }) => { const b = new AudioBuffer({ numberOfChannels: 2, length: q.L.length, sampleRate: RATE }); b.copyToChannel(q.L, 0); b.copyToChannel(q.R, 1); if (q.id < 0) { ready = b; asked = false; compose(); } else bells[q.id] = b; };
+  }
+  if (!ready && !asked) { asked = true; maker.postMessage({ id: -1, r: RATE, notes: barNotes(CHORDS[chord++ % 4], daylight()) }); }
+}
+function playBack(b, t) { const s = new AudioBufferSourceNode(ac, { buffer: b }); s.connect(master); s.start(t); }
+function compose() {                                                   // always one stretch ahead
   if (!ac || !on || held || document.hidden) return;
-  if (nextBar < ac.currentTime) nextBar = ac.currentTime + .15;
-  if (nextBar - ac.currentTime < 1.5) { bar(ac, keys, nextBar, CHORDS[chord++ % 4], daylight()); nextBar += BAR; }
+  if (ready && nextBar - ac.currentTime < 1.5) { nextBar = Math.max(nextBar, ac.currentTime + .15); playBack(ready, nextBar); nextBar += BAR; ready = null; }
+  prepare();
 }
 function mixSound() {
   if (!master) return;
-  const play = on && !held && !document.hidden;
-  master.gain.setTargetAtTime(play ? LOUD : 0, ac.currentTime, play ? .5 : .25);
+  const play = on && !held && !document.hidden, v = play ? LOUD : 0;
+  if (v === loud) return; loud = v;
+  master.gain.setTargetAtTime(v, ac.currentTime, play ? .5 : .25);
 }
-function chime(i) { if (on && ac && !held) strike(ac, keys, ac.currentTime + .02, [76, 79, 81, 84, 88][i], .10, GLASS, .012, 7); }
+function chime(i) { if (on && ac && !held && bells[i]) playBack(bells[i], ac.currentTime + .02); }
 $('sound').onclick = () => {
   on = !on; $('sound').setAttribute('aria-pressed', on);
-  if (on && !ac) { ac = new AudioContext(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination); keys = room(ac, master); setInterval(compose, 400); }
+  if (on && !ac) {
+    ac = new AudioContext({ sampleRate: RATE, latencyHint: 'playback' }); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination); setInterval(compose, 400);
+    prepare(); [76, 79, 81, 84, 88].forEach((m, id) => maker.postMessage({ id, r: RATE, notes: [[0, m, .10, GLASS, .012, 7]] }));
+  }
   if (on) { ac.resume(); compose(); }
   mixSound();
 };
@@ -582,6 +619,7 @@ function endOpening() {
   opening = false; document.body.classList.remove('opening'); hush();
   if (cell !== rest) go(HOME());
   playing = tour = !calm; stay = DATA.stay; showPlay(); showNear(); arrived(); rested = -5;
+  setTimeout(prepare, 1500);                                           // so that Sound answers at once
 }
 $('skip').onclick = endOpening;
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (immersed) immerse(false); else if (opening) endOpening(); else if (ending) { if ($('end').hidden) endCard(); else $('stayhere').onclick(); } else if (trip) hurry(); else if (isClose()) go(HOME()); });
