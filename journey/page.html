@@ -613,9 +613,10 @@ function toDawn() {                                                    // at the
   const end = (DATA.arrive + DATA.stay) % 24, d = ((end - time) % 24 + 24) % 24;
   roam = true; tour = false; everyLeft = 0; lookBack = 0; hush(); if (!$('panel').hidden) $('more').onclick();
   go(HOME());
-  if (calm) { time = end; showTime(); }
-  if (calm || d > 18) return finish();                                 // the sun is up already
-  stay = d; rush = Math.max(24 / 110, d / 7); playing = true; showPlay();
+  if (calm || rush && d < 18) { time = end; showTime(); return finish(); }   // pressed again: straight to the sunrise
+  if (d > 18) return finish();                                         // the sun is up already
+  say('On to the sunrise.', 4);                                        // an answer at once: close to sunrise the sky itself changes little
+  stay = d; rush = Math.max(1, d / 6); playing = true; showPlay();
 }
 function follow() {
   if (trip || opening) return;
