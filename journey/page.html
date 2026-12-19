@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coast in 256 colours</title>
+<meta name="description" content="Four pixel paintings of one coast, a day and a night. The pictures never move: only their 256 colours do.">
+<meta name="author" content="Vaibhav Mann">
+<meta name="theme-color" content="#0a0c18">
+<link rel="canonical" href="https://vaibhavmannq.github.io/coast-256/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vaibhav Mann">
+<meta property="og:title" content="Coast in 256 colours">
+<meta property="og:description" content="Four pixel paintings of one coast, a day and a night. The pictures never move: only their 256 colours do.">
+<meta property="og:url" content="https://vaibhavmannq.github.io/coast-256/">
+<meta property="og:image" content="https://vaibhavmannq.github.io/coast-256/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pixel painting of a sea arch at night: the full moon stands in the opening and lanterns float out to sea.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root { --ink: #0a0c18; --panel: #0d1122; --line: #39436b; --text: #f1efe4; --soft: #b3b9d4; --hot: #ffc860; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--ink); overflow: hidden; }
+  body { font: 14px/1.45 "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace; color: var(--text); }
+  #art { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #art.drag { cursor: grabbing; }
+  [hidden] { display: none !important; }
+
+  .box { background: var(--panel); border: 2px solid var(--line); box-shadow: 4px 4px 0 #05060c99; }
+  button { font: inherit; color: var(--text); background: #1b2240; border: 2px solid var(--line); min-height: 44px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #2a3460; }
+  button[aria-expanded="true"], button[aria-pressed="true"] { background: var(--hot); border-color: var(--hot); color: #1a1208; }
+  :focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+
+  header, #hunt, #bar, #panel { transition: opacity .6s; }
+  .trip header, .trip #hunt, .trip #bar, .trip #panel { opacity: 0; pointer-events: none; }
+  .trip #art { cursor: default; }
+  .idle:not(.opening) :is(header, #hunt, #bar), .ending :is(header, #hunt, #bar), .immersed :is(header, #hunt, #bar, #say) { opacity: 0; pointer-events: none; }
+  .immersed.idle, .immersed.idle #art { cursor: none; }
+  #leave { position: fixed; right: max(20px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); transition: opacity .4s; }
+  body:not(.immersed) #leave { display: none; }
+  .immersed.idle #leave { opacity: 0; pointer-events: none; }
+  .ending #say { bottom: 50%; transform: translate(-50%, 50%); font-size: clamp(19px, 3.2vw, 30px); }
+  #end { position: fixed; left: 50%; bottom: max(48px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); padding: 22px 24px; text-align: center; }
+  #end h2 { margin: 0 0 6px; font-size: 22px; } #end p { margin: 0 0 8px; color: var(--soft); text-wrap: balance; }
+  #end div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+  #end a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; color: #1a1208; background: var(--hot); font-weight: 600; text-decoration: none; }
+  #end a:hover { background: #ffd98e; }
+  header { position: fixed; left: max(20px, env(safe-area-inset-left)); top: max(16px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 14px; pointer-events: none; }
+  h1 { margin: 0; padding: 11px 12px; font-size: 14px; font-weight: 600; background: var(--panel); }
+
+  #say { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); width: max-content; max-width: min(800px, calc(100vw - 24px)); margin: 0; padding: 12px 18px;
+         font-size: 15px; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .5s; pointer-events: none; }
+  #say.on { opacity: 1; }
+  .opening #say { bottom: 50%; transform: translate(-50%, 50%); font-size: clamp(19px, 3.2vw, 30px); }
+
+  .late { transition: opacity .9s; }
+  .opening .late { opacity: 0; visibility: hidden; }
+  #skip { position: fixed; right: 20px; bottom: max(20px, env(safe-area-inset-bottom)); }
+  body:not(.opening) #skip { display: none; }
+
+  #bar { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+         width: min(1100px, calc(100vw - 24px)); display: grid; grid-template-columns: 48px 1fr repeat(5, auto); gap: 12px; align-items: center; padding: 10px; }
+  #play { padding: 0; display: grid; place-items: center; }
+  #play svg { width: 16px; height: 16px; fill: currentColor; display: block; }
+  .time { display: grid; gap: 2px; min-width: 0; }
+  .time > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+  #clock { color: var(--soft); font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 24px; }
+  .track i { position: absolute; top: 2px; width: 5px; height: 20px; margin-left: -2px; background: var(--hot); border: 1px solid var(--ink); pointer-events: none; }
+  input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 12px; background: var(--day); border: 2px solid var(--line); }
+  input[type=range]::-moz-range-track { height: 8px; background: var(--day); border: 2px solid var(--line); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 24px; margin-top: -8px; background: var(--text); border: 2px solid var(--ink); }
+  input[type=range]::-moz-range-thumb { width: 10px; height: 20px; border-radius: 0; background: var(--text); border: 2px solid var(--ink); }
+
+  #hunt { position: fixed; right: max(20px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); display: flex; background: var(--panel); border: 2px solid var(--line); }
+  #hunt button { border: 0; background: none; min-height: 48px; min-width: 84px; padding: 5px 12px; display: grid; gap: 5px; justify-items: center; align-content: center; }
+  #hunt button:hover { background: #2a3460; }
+  #hunt button[aria-current] { background: #2a3460; box-shadow: inset 0 -3px 0 var(--hot); }
+  #hunt span { display: flex; gap: 4px; }
+  #hunt i { width: 8px; height: 8px; border: 1px solid var(--soft); }
+  #hunt i.got { background: var(--hot); border-color: var(--hot); }
+  #follow { border-color: var(--hot); color: var(--hot); }
+
+  #panel { position: fixed; right: 20px; top: 72px; width: min(432px, calc(100vw - 24px)); padding: 14px; }
+  #panel p { margin: 0 0 12px; text-wrap: pretty; }
+  #swatches { display: block; width: 100%; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+  #panel #what { height: 4.4em; overflow: hidden; margin: 10px 0 12px; color: var(--soft); }
+  #what b { color: var(--text); font-weight: 600; }
+  #panel small { display: block; margin-top: 12px; color: var(--soft); font-size: 12px; }
+
+  @media (max-width: 1060px) {
+    #bar { grid-template-columns: 48px repeat(5, 1fr); gap: 10px; width: min(560px, calc(100vw - 24px)); }
+    .time { grid-column: 2 / -1; }
+    #follow { grid-area: 2 / 1 / 3 / 5; } #immerse { grid-area: 2 / 5 / 3 / 7; padding: 0 4px; }
+    #near, #more, #sound { padding: 0 4px; }
+    #near { grid-area: 3 / 1 / 4 / 3; } #more { grid-area: 3 / 3 / 4 / 5; } #sound { grid-area: 3 / 5 / 4 / 7; }
+    #say { bottom: 226px; }
+  }
+  @media (max-width: 700px) {
+    header { left: 12px; } #hunt { left: 12px; right: 12px; }
+    #hunt button { flex: 1; min-width: 0; padding: 5px 2px; }
+    body:not(.opening) h1 { display: none; }
+    #panel { right: 12px; top: 78px; padding: 12px; }
+  }
+  @media (max-height: 520px) { #panel { top: 8px; max-height: calc(100vh - 110px); overflow: auto; } #say { bottom: 100px; } }
+</style>
+</head>
+<body class="opening">
+<canvas id="art" role="img" aria-label="Pixel painting seen from a basalt cave: a waterfall drops into a pool below a turf-roofed house, and four paper lanterns float down stone steps towards us"></canvas>
+
+<header><h1 class="late">Coast in 256 colours</h1></header>
+<nav id="hunt" class="late" aria-label="The four pictures"></nav>
+
+<section id="panel" class="box" aria-label="The palette" hidden>
+  <p>The picture never changes. Only these 256 colours do. Each place has its own.</p>
+  <canvas id="swatches" width="32" height="8" aria-hidden="true"></canvas>
+  <p id="what"></p>
+  <button id="hold">Stop the colours</button> <button id="every" aria-pressed="false" hidden>Every hour at once</button>
+  <small>Colour cycling, after the work of Mark Ferrari.</small>
+</section>
+
+<p id="say" class="box" role="status"></p>
+<button id="skip">Skip</button>
+
+<div id="bar" class="box late">
+  <button id="play"></button>
+  <div class="time">
+    <div><span id="hour"></span><span id="clock"></span></div>
+    <div class="track"><input id="t" type="range" min="0" max="24" step="0.05" aria-label="Time of day"></div>
+  </div>
+  <button id="follow">Follow the lantern</button>
+  <button id="near">Look closer</button>
+  <button id="more" aria-expanded="false" aria-controls="panel">Palette</button>
+  <button id="sound" aria-pressed="false">Sound</button>
+  <button id="immerse" title="Only the pictures, full screen, with music">Immersion</button>
+</div>
+
+<button id="leave">Leave immersion</button>
+
+<section id="end" class="box" aria-labelledby="endname" hidden>
+  <h2 id="endname">Coast in 256 colours</h2>
+  <p>By Vaibhav Mann. Colour cycling, after the work of Mark Ferrari.</p>
+  <p id="tally"></p>
+  <div><a href="https://vaibhavmannq.github.io/coast/" target="_blank" rel="noopener">See the Coast in 3D</a><button id="stayhere">Stay here</button><button id="again">Start again</button></div>
+</section>
+
+<script>
+const PLACES = /*PLACES*/null;
+let DATA, pals, EVERY, SECRETS, VIEW, TIDE, N, base, live, here = 0;            // the picture we are in: set by enter()
+const W = 640, H = 400, $ = id => document.getElementById(id), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = x => x * x * (3 - 2 * x);
+const unpack = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const art = $('art'), g = art.getContext('2d', { alpha: false }), sw = $('swatches'), sg = sw.getContext('2d', { alpha: false });
+const still = document.createElement('canvas'); still.width = W; still.height = H;
+const sc = still.getContext('2d', { alpha: false });
+// ================================================================ colour
+let time = PLACES[0].arrive, sec = 0, playing = false, held = calm, pick = -1, idx = null, every = 0, everyLeft = 0, flock = 0;
+const lut = new Uint32Array(256), swLut = new Uint32Array(256);
+
+// how much a hidden thing shows at this hour
+const within = (a, b, t) => smooth(clamp(Math.min(t - a, b - t) / .6, 0, 1));
+const shows = (q, t) => Math.max(within(q.a, q.b, t), within(q.a, q.b, t + 24));         // some run past midnight
+
+// the palette for any minute: a blend of the two nearest hours
+function setHour(t) {
+  const i = pals.findLastIndex(p => p.t <= t), a = pals[i], b = pals[(i + 1) % pals.length], k = (t - a.t) / ((b.t || 24) - a.t);
+  for (let j = 0; j < N; j++) base[j] = a.off[j] + (b.off[j] - a.off[j]) * k;
+  for (const q of SECRETS) {
+    const s = shows(q, t);
+    if (s > 0) for (const [f, n] of q.slots) for (let j = f * 3; j < (f + n) * 3; j++) base[j] += (a.on[j] + (b.on[j] - a.on[j]) * k - base[j]) * s;
+  }
+  if (DATA.flock) flock = Math.max(shows(SECRETS.find(q => q.name === 'Birds'), t), smooth(every));
+  if (every > 0) { const e = smooth(every); for (let j = 0; j < N; j++) base[j] += (EVERY[j] - base[j]) * e; }
+  return k < .5 ? a.name : b.name;
+}
+
+// the whole animation: each range's colours walk along its slots
+function cycle(sec) {
+  live.set(base);
+  for (const [s, n, speed] of DATA.cycles) {
+    const shift = (sec * speed) % n, whole = Math.floor(shift), f = shift - whole;
+    for (let i = 0; i < n; i++) {
+      const a = (s + (i - whole + n) % n) * 3, b = (s + (i - whole - 1 + 2 * n) % n) * 3, o = (s + i) * 3;
+      for (let c = 0; c < 3; c++) live[o + c] = base[a + c] + (base[b + c] - base[a + c]) * f;
+    }
+  }
+  if (TIDE) tide(sec);
+  if (DATA.wind) wind(sec);
+  if (DATA.moon) moon(sec);
+  if (!DATA.flock) return;
+  const q = DATA.flock, place = Math.floor(sec * q.speed) % q.places;  // the birds: one place in three goes dark, then the next
+  if (flock > 0) for (let r = 0; r < q.rows; r++) for (let i = 0; i < q.phases; i++) for (let c = 0; c < 3; c++) {
+    const o = (q.s + (r * q.places + place) * q.phases + i) * 3 + c; live[o] += (q.dark[c] - live[o]) * .92 * flock;
+  }
+}
+
+// the wind: each shade of grass is a row of slots, one for every moment between two gusts. The cycle above carries the gusts along;
+// here they swell and drop, by leaning each row towards the one colour it has when nothing blows. paint.py does the same sums.
+function wind(sec) {
+  const T = DATA.wind, g = clamp(.72 + .30 * Math.sin(sec * .31) + .22 * Math.sin(sec * .137 + 2), .2, 1.15);
+  T.rows.forEach(([s, n], k) => { for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const calm = live[(T.calm + k) * 3 + c], o = (s + i) * 3 + c; live[o] = calm + (live[o] - calm) * g; } });
+  const v = sec % 7, up = smooth(clamp((v - 4.6) / .18, 0, 1)) * (1 - smooth(clamp((v - 5.5) / .22, 0, 1)));      // the fox holds its tail low or high: both are painted, one at a time shows
+  for (let i = 0; i < 6; i++) for (let c = 0; c < 3; c++) { const o = (T.tail + i) * 3 + c; live[o] += (live[T.dark * 3 + c] - live[o]) * (i < 3 ? up : 1 - up); }
+}
+
+// the moon is painted at every place it will ever be. Each piece of its way knows which moons it belongs to and which sky it covers; here one
+// moon after another is lit, with its column of light on the water. The lanterns that rise are a stream: pieces taking turns. paint.py does the same sums.
+function moon(sec) {
+  const T = DATA.moon, e = smooth(every), n = time > 12 ? time : time + 24, ease = x => smooth(clamp(x, 0, 1)), last = T.when.length - 1;
+  const lean = (o, from, to, q) => { for (let c = 0; c < 3; c++) { const a = live[from * 3 + c]; live[o * 3 + c] = a + (live[to * 3 + c] - a) * q; } };
+  for (const [s, under] of T.house) {                                  // the house lies on moving water: hidden, it moves with it
+    const q = (1 - shows(SECRETS[0], time)) * (1 - e);
+    for (let c = 0; c < 3; c++) live[s * 3 + c] += (live[under * 3 + c] - base[under * 3 + c]) * q;
+    const j = s - T.house[0][0]; if (j < 2) lean(s, s, under, shows(SECRETS[0], time) * (1 - e) * (.20 + .20 * Math.sin(sec * 2.6 + j * 2.4)));   // shown, its light shivers
+  }
+  let i = 0; while (i < last - 1 && T.when[i + 1] <= n) i++;
+  const k = clamp((n - T.when[i]) / (T.when[i + 1] - T.when[i]), 0, 1), f = ease((k - .5) / .16 + .5);
+  const up = ease(Math.min(n - T.when[0] + .5, T.when[last] + .3 - n) / .8), mx = T.x[i] * (1 - f) + T.x[i + 1] * f, free = (T.seen[i] * (1 - f) + T.seen[i + 1] * f) * up;
+  const lit = (a, b) => { let q = 0; for (let j = a; j <= b; j++) q += (j === i ? 1 - f : j === i + 1 ? f : 0) * up * (1 - e) + (j % 3 === 1 ? e : 0); return q; };
+  T.cells.forEach(([a, b, under, d], j) => lean(T.at + j, under, T.disc + d, lit(a, b)));
+  for (let j = 0; j < T.road[1]; j++) {
+    const near = Math.exp(-(((T.gx + T.gw * j - mx) / 30) ** 2)), q = free * near * (1 - e) + .55 * e;
+    for (let d = 0; d < 2; d++) lean(T.road[0] + j * 2 + d, T.road[0] + j * 2 + d, T.gleam + d, q * (.82 + .18 * d));
+  }
+  const gone = ease((n - T.leave[0]) / (T.leave[1] - T.leave[0])) * (1 - ease((n - T.back[0]) / (T.back[1] - T.back[0]))) * (1 - e);
+  const [fl, below] = T.float, [gl, waves, wick] = T.glow, lamp = live[wick * 3] / 255 * (1 - gone);
+  below.forEach((u, j) => lean(fl + j, fl + j, u, gone));              // each square of a lantern becomes exactly the water beneath it
+  waves.forEach((u, j) => lean(gl + j, u, gl + j, lamp * (.52 + .26 * Math.sin(sec * 3.1 + j * 2.1))));
+  const go = (sec * 1.9) % T.turns;
+  T.lifts.forEach(([p, under, a, b, d, high], j) => {
+    const way = Math.abs(go - p), gone = ease((n - T.off - 1.1 * high) / .25) * ease((T.aloft + 1.1 * high - n) / .4);
+    let v = ease((.5 - Math.min(way, T.turns - way)) / .36 + .5) * gone;
+    if (high > .7) v = Math.max(v, ease((n - T.aloft + .5) / .8) * ease((29.9 - n) / .8) * (.80 + .06 * p));   // up there they stay, as stars
+    v = v * (1 - e) + (p % 2) * e;
+    lean(T.rise + j, under, T.disc + d, a < 0 ? 0 : lit(a, b)); lean(T.rise + j, T.rise + j, T.flame + (high > .5 ? 1 : 0), v);
+  });
+}
+
+// the tide: the beach is strips of five slots. Dry, a strip's dots are ripples in the sand; wet, the same dots are waves.
+// The strips are mixed from a few colours that no dot wears; those follow the 256 in each hour's table. paint.py does the same sums.
+function tide(sec) {
+  const T = TIDE, e = smooth(every), low = T.mid + T.swing * Math.cos(2 * Math.PI * (time - T.high) / 12), level = low + (-1 - low) * e, wet = [];
+  const edge = level + .95 * Math.sin(2 * Math.PI * (sec / T.wave - .30)) + .25 * Math.sin(sec * .37), drift = sec * 1.5;   // the water's edge runs up the sand and back
+  for (let k = 0; k < T.strips; k++) {
+    const x = edge - k, w = wet[k] = smooth(clamp(x + .5, 0, 1)), damp = clamp((level + 4.2 - k) / 2.6, 0, 1), far = clamp((x - .5) / 6, 0, 1);
+    let f = Math.exp(-(((x - .25) / .5) ** 2)) * .95;
+    for (const q of [0, .5]) {                                        // two waves on their way in
+      const v = (sec / (T.wave * 2) + q) % 1, c = -3 + (edge + 3.2) * Math.min(v / .8, 1);
+      f = Math.max(f, Math.exp(-(((k - c) / .55) ** 2)) * Math.min(v * 4, 1) * (1 - smooth(clamp((v - .85) / .15, 0, 1))) * w * .85);
+    }
+    for (let j = 0; j < 5; j++) {
+      const p = ((j - drift) % 4 + 4) % 4, i = j === 4 ? 4 : Math.floor(p) % 4, h = j === 4 ? 4 : (i + 3) % 4, r = p - Math.floor(p), foam = f * [1, .75, .55, .8, .9][j];
+      for (let c = 0; c < 3; c++) {
+        const at = (s, n) => live[(s + n) * 3 + c], near = at(T.shal, i) * (1 - r) + at(T.shal, h) * r, deep = at(T.deepw, i) * (1 - r) + at(T.deepw, h) * r;
+        const sand = at(T.dry, j) + (at(T.wet, j) - at(T.dry, j)) * damp, sea = near + (deep - near) * far, mixed = sand + (sea - sand) * w;
+        live[(T.band + k * 5 + j) * 3 + c] = mixed + (at(T.foam, 0) - mixed) * foam;
+      }
+    }
+  }
+  const blend = (i, to, q) => { for (let c = 0; c < 3; c++) live[i * 3 + c] += (to(c) - live[i * 3 + c]) * q; };
+  const run = sec * 4.7;
+  for (let a = 0; a <= T.arms; a++) {                                 // the stream: its own colours, the sea's as it nears the sea, and only the sea's where that covers it
+    const tidal = a < T.arms, k = tidal ? Math.min(a * 2 + .5, T.strips - 1.5) : T.strips + 1.5, near = clamp(1 + (edge - k) / 6, 0, 1) * (tidal ? .75 : .4);
+    const s = T.river + a * 4, own = live.slice(s * 3, s * 3 + 12), both = tidal ? [a * 2, a * 2 + 1] : [];
+    if (a === T.arms - 1) both.push(T.strips - 1);
+    const mean = f => both.reduce((q, b) => q + f(b), 0) / both.length, w = tidal ? mean(b => wet[b]) : 0;
+    for (let p = 0; p < 4; p++) {
+      const v = (p + run) % 4, i = Math.floor(v), r = v - i, f = .30 * Math.exp(-(((edge - k - .25) / .8) ** 2)) * [1, .5, .2, .6][p];
+      for (let c = 0; c < 3; c++) {
+        let q = tidal ? own[i * 3 + c] * (1 - r) + own[(i + 1) % 4 * 3 + c] * r : own[p * 3 + c];
+        q += (live[(T.shal + p) * 3 + c] - q) * near;
+        if (tidal) { q += (live[T.foam * 3 + c] - q) * f; q += (mean(b => live[(T.band + b * 5 + p) * 3 + c]) - q) * w; }
+        live[(s + p) * 3 + c] = q;
+      }
+    }
+  }
+  for (let i = 0; i < 6; i++) blend(T.surf + i, c => live[T.flat * 3 + c], clamp((level - 2) / 6, 0, .8));      // no breakers on the bar when it is deep
+  const dry = smooth(clamp((1.6 - level) / 1.5, 0, 1));
+  for (const [s, under, rock] of T.stones) for (let c = 0; c < 3; c++) live[s * 3 + c] = live[under * 3 + c] + (live[rock * 3 + c] - live[under * 3 + c]) * dry;
+  T.prints.forEach(([s, under], i) => {                               // each print wears the colour of the sand it is on, until someone steps there
+    const q = 1 - .6 * Math.max(within(T.walk[0] + i * .16, T.walk[1], time), e) * (1 - wet[Math.floor((under - T.band) / 5)]);
+    for (let c = 0; c < 3; c++) live[s * 3 + c] = live[under * 3 + c] * q;
+  });
+}
+
+const img = sc.createImageData(W, H), out = new Uint32Array(img.data.buffer), simg = sg.createImageData(32, 8), sout = new Uint32Array(simg.data.buffer);
+const groupOf = new Int16Array(256);
+
+function draw() {
+  if (!idx) return;
+  cycle(sec); glimmer();
+  for (let i = 0; i < 256; i++) {
+    const r = live[i * 3], gr = live[i * 3 + 1], b = live[i * 3 + 2];
+    const u = boxDim[i]; swLut[i] = 0xff000000 | b * u << 16 | gr * u << 8 | r * u;
+    // pointing at a colour dims every other slot: that, too, is only a palette change
+    const d = dim[i];
+    lut[i] = 0xff000000 | b * d << 16 | gr * d << 8 | r * d;
+  }
+  for (let i = 0; i < out.length; i++) out[i] = lut[idx[i]];
+  sc.putImageData(img, 0, 0);
+  show();
+  if (!$('panel').hidden) { sout.set(swLut); sg.putImageData(simg, 0, 0); }
+}
+
+// ================================================================ the view: where we look, and how many screen pixels a painted one takes
+let dpr = 1, rest = 1, cell = 1, cx = 320, cy = 206, want = null;      // cell is in screen (device) pixels
+const HOME = () => ({ x: VIEW.home[innerWidth < innerHeight ? 1 : 0], y: VIEW.home[2], cell: rest });
+function bound() {
+  const hw = art.width / cell / 2, hh = art.height / cell / 2;
+  cx = hw * 2 >= W ? W / 2 : clamp(cx, hw, W - hw); cy = hh * 2 >= H ? H / 2 : clamp(cy, hh, H - hh);
+}
+function size() {
+  const wasHome = cell === rest;
+  dpr = devicePixelRatio || 1; art.width = Math.round(innerWidth * dpr); art.height = Math.round(innerHeight * dpr);
+  const need = Math.max(art.width / W, art.height / H);
+  rest = Math.max(1, Math.ceil(need - .03)); if (rest < need) rest = need;   // whole pixels, so the dots stay even
+  if (wasHome || cell < rest) cell = rest;
+  bound(); draw();
+}
+
+// slot numbers, drawn once each: dark for light squares, light for dark ones
+const NW = 96, NH = 48, digits = document.createElement('canvas'); digits.width = NW * 16; digits.height = NH * 32;
+{ const d = digits.getContext('2d'); d.font = '600 38px "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace'; d.textAlign = 'center'; d.textBaseline = 'middle';
+  for (let i = 0; i < 512; i++) { d.fillStyle = i < 256 ? '#000' : '#fff'; d.fillText(i & 255, (i % 16 + .5) * NW, ((i >> 4) + .5) * NH + 2); } }
+
+function show() {
+  const ox = Math.round(art.width / 2 - cx * cell), oy = Math.round(art.height / 2 - cy * cell);
+  const x0 = Math.max(0, Math.floor(-ox / cell)), y0 = Math.max(0, Math.floor(-oy / cell));
+  const x1 = Math.min(W, Math.ceil((art.width - ox) / cell)), y1 = Math.min(H, Math.ceil((art.height - oy) / cell));
+  g.imageSmoothingEnabled = false;
+  g.drawImage(still, x0, y0, x1 - x0, y1 - y0, ox + x0 * cell, oy + y0 * cell, (x1 - x0) * cell, (y1 - y0) * cell);
+  const a = clamp((cell / dpr - 24) / 12, 0, 1);
+  if (a > 0) {
+    g.imageSmoothingEnabled = true;
+    const w = cell * .72, h = w * NH / NW, px = cell * .14, py = (cell - h) / 2, line = Math.max(1, Math.round(dpr));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const k = idx[y * W + x], c = lut[k], lum = (c & 255) * .3 + (c >> 8 & 255) * .59 + (c >> 16 & 255) * .11, n = lum > 110 ? k : k + 256;
+      g.globalAlpha = a * (lum > 110 ? .62 : .72);
+      g.drawImage(digits, (n % 16) * NW, (n >> 4) * NH, NW, NH, ox + x * cell + px, oy + y * cell + py, w, h);
+    }
+    g.globalAlpha = a * .30; g.fillStyle = '#05060c';
+    for (let x = x0; x <= x1; x++) g.fillRect(Math.round(ox + x * cell), 0, line, art.height);
+    for (let y = y0; y <= y1; y++) g.fillRect(0, Math.round(oy + y * cell), art.width, line);
+    g.globalAlpha = 1;
+  }
+  if (trip?.old && trip.veil > 0) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {       // the last picture's squares give way one by one; the two grids lie exactly on each other
+    const u = x - Math.floor(cx), v = y - Math.floor(cy), h = Math.abs(Math.sin(u * 12.9898 + v * 78.233) * 43758.5453) % 1; if (h >= trip.veil) continue;
+    const a = Math.max(0, ox + x * cell), b = Math.max(0, oy + y * cell), w = Math.min(art.width, ox + (x + 1) * cell) - a, q = Math.min(art.height, oy + (y + 1) * cell) - b;
+    if (w > 0 && q > 0) g.drawImage(trip.old, a, b, w, q, a, b, w, q);
+  }
+}
+const isClose = () => (want ? want.cell : cell) > rest * 1.2;
+function showNear() { $('near').textContent = isClose() ? 'Step back' : 'Look closer'; }
+function go(v) {                                                      // glide there
+  want = v;
+  if (calm) { cx = v.x; cy = v.y; cell = v.cell; want = null; bound(); draw(); }
+  showNear();
+}
+function glide(dt) {
+  if (!want) return false;
+  const k = 1 - Math.exp(-dt * 3.2), before = cell;
+  cell = Math.exp(Math.log(cell) + (Math.log(want.cell) - Math.log(cell)) * k);
+  const m = want.cell === before ? k : clamp((1 / before - 1 / cell) / (1 / before - 1 / want.cell), 0, 1);   // the pan keeps step with the zoom
+  cx += (want.x - cx) * m; cy += (want.y - cy) * m;
+  if (Math.abs(cell / want.cell - 1) < .004) { cell = want.cell; cx = want.x; cy = want.y; want = null; showNear(); }
+  bound(); return true;
+}
+function zoomAt(f, px, py) {                                          // px, py: device pixels from the middle
+  const n = clamp(cell * f, rest, 90 * dpr); cx += px / cell - px / n; cy += py / cell - py / n; cell = n; want = null;
+  if (cell < rest * 1.03) cell = rest;
+  bound(); showNear();
+}
+art.addEventListener('wheel', e => { e.preventDefault(); if (opening) return endOpening(); if (trip || immersed || ending) return; explore(); lookBack = 0; zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * .0028), e.clientX * dpr - art.width / 2, e.clientY * dpr - art.height / 2); draw(); }, { passive: false });
+const fingers = new Map();
+let press = null;
+art.addEventListener('pointerdown', e => { if (opening) return endOpening(); if (ending) return endCard(); if (trip) return immersed ? 0 : hurry(); if (immersed) return; explore(); lookBack = 0; press = fingers.size ? null : [e.clientX, e.clientY]; fingers.set(e.pointerId, e); try { art.setPointerCapture(e.pointerId); } catch {} art.classList.add('drag'); want = null; peek(e); });
+art.addEventListener('pointermove', e => {
+  const was = fingers.get(e.pointerId);
+  if (!was && !trip && e.pointerType !== 'touch') art.style.cursor = secretAt(e) >= 0 ? 'pointer' : '';
+  if (press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 8) press = null;
+  if (was) {
+    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1], share = other ? .5 : 1;
+    cx -= (e.clientX - was.clientX) * dpr / cell * share; cy -= (e.clientY - was.clientY) * dpr / cell * share;
+    if (other) {
+      const d = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+      zoomAt(d(e, other) / d(was, other), (e.clientX + other.clientX) / 2 * dpr - art.width / 2, (e.clientY + other.clientY) / 2 * dpr - art.height / 2);
+    }
+    fingers.set(e.pointerId, e); bound(); draw();
+  }
+  if (fingers.size < 2) peek(e);
+});
+art.addEventListener('pointerup', e => { if (press && !immersed) { const i = secretAt(e); if (i >= 0) reveal(i); } press = null; });
+for (const n of ['pointerup', 'pointercancel']) art.addEventListener(n, e => { fingers.delete(e.pointerId); if (!fingers.size) art.classList.remove('drag'); });
+art.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') choose(-1); });   // a tap stays picked
+$('near').onclick = () => { explore(); lookBack = 0; go(isClose() ? { ...HOME(), x: cx } : { ...DATA.look, cell: Math.round(rest * 2.6) }); };
+addEventListener('resize', () => { want = null; size(); showNear(); });
+
+function dotAt(e) { return [Math.floor((e.clientX * dpr - art.width / 2) / cell + cx), Math.floor((e.clientY * dpr - art.height / 2) / cell + cy)]; }
+
+// ================================================================ the palette panel
+let told = -1, settle = 0;                                             // pick: what the pointer is on, shown in the picture at once. told: what the box speaks of, once the pointer rests
+function choose(k) { if (k === pick) return; pick = k; clearTimeout(settle); settle = setTimeout(() => { told = pick; tell(); }, 110); }
+const dim = new Float32Array(256).fill(1), boxDim = new Float32Array(256).fill(1);
+function dimStep(dt) {                                                // colours lean towards their new brightness instead of snapping
+  let busy = false; const a = 1 - Math.exp(-dt * 16), b = 1 - Math.exp(-dt * 8);
+  for (let i = 0; i < 256; i++) {
+    const p = (pick >= 0 && groupOf[i] !== pick ? .16 : 1) - dim[i], q = (told >= 0 && groupOf[i] !== told ? .34 : 1) - boxDim[i];
+    if (Math.abs(p) > .004) { dim[i] += p * a; busy = true; } if (Math.abs(q) > .004) { boxDim[i] += q * b; busy = true; }
+  }
+  return busy;
+}
+function tell() {
+  const q = DATA.groups[told], hid = q ? SECRETS.findIndex(s => s.slots.some(r => r[0] === q[0])) : -1;
+  $('what').innerHTML = !q ? 'Pick a colour, or a spot in the picture, to see what it paints.'
+    : hid >= 0 && found.has(hid) ? `<b>${SECRETS[hid].name}</b><br>${q[1]} colours, hidden until their hour` : `<b>${q[2]}</b><br>${q[1]} colours${q[3] ? ', ' + q[3] : ''}`;
+}
+function peek(e) {
+  if ($('panel').hidden || !idx) return;
+  const [x, y] = dotAt(e);
+  choose(x >= 0 && y >= 0 && x < W && y < H ? groupOf[idx[y * W + x]] : -1);
+}
+const swPick = e => { const r = sw.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 32), y = Math.floor((e.clientY - r.top) / r.height * 8); choose(x >= 0 && y >= 0 && x < 32 && y < 8 ? groupOf[y * 32 + x] : -1); };
+sw.addEventListener('pointermove', swPick); sw.addEventListener('pointerdown', swPick);
+sw.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') choose(-1); });
+$('more').onclick = () => {
+  if (!trip) explore(true);
+  const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', open);
+  pick = told = -1; clearTimeout(settle); tell(); draw(); if (open) hush();
+};
+$('hold').onclick = () => { held = !held; showHold(); mixSound(); };
+function showHold() { $('hold').textContent = held ? 'Let the colours run' : 'Stop the colours'; }
+
+// ================================================================ what is hidden
+const founds = PLACES.map(() => new Set()), TOTAL = PLACES.reduce((n, q) => n + q.secrets.length, 0);
+let found = founds[0], wait = [], ended = false, lookBack = 0;         // ended: the whole way has been seen once; lookBack: seconds until the view goes home after a find
+try { const s = JSON.parse(localStorage.getItem('coast-256') || '{}'); s.found?.forEach((q, k) => q.forEach(n => PLACES[k].secrets.some(z => z.name === n) && founds[k].add(PLACES[k].secrets.findIndex(z => z.name === n)))); ended = !!s.ended; } catch {}
+const keep = () => { try { localStorage.setItem('coast-256', JSON.stringify({ found: founds.map((q, k) => [...q].map(i => PLACES[k].secrets[i].name)), ended })); } catch {} };
+const left = () => TOTAL - founds.reduce((n, q) => n + q.size, 0);
+PLACES.forEach((q, k) => {
+  const b = document.createElement('button'); b.innerHTML = q.name + '<span aria-hidden="true">' + '<i></i>'.repeat(q.secrets.length) + '</span>';
+  b.onclick = () => { if (k !== here) { explore(true); travel(k); } }; $('hunt').append(b);
+});
+let sayTimer = 0;
+function say(text, secs, high) { if (immersed) return; $('say').textContent = text; $('say').classList.toggle('high', !!high); $('say').classList.add('on'); clearTimeout(sayTimer); if (secs) sayTimer = setTimeout(hush, secs * 1000); }
+function hush() { $('say').classList.remove('on'); }
+function showFound() {
+  [...$('hunt').children].forEach((b, k) => {
+    const n = founds[k].size, of = PLACES[k].secrets.length;
+    [...b.querySelectorAll('i')].forEach((m, i) => m.classList.toggle('got', i < n));
+    b.setAttribute('aria-label', `${PLACES[k].name}, ${n} of ${of} hidden things found`); b.title = `${n} of ${of} found`;
+    k === here ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+  });
+  $('follow').textContent = here < PLACES.length - 1 ? 'Follow the lantern' : over ? 'Back to the falls' : 'Go to sunrise';
+  $('every').hidden = !ended;
+}
+function mark(q) { document.querySelector('.track').insertAdjacentHTML('beforeend', `<i style="left:calc(7px + (100% - 14px) * ${((q.a + q.b) / 2 % 24 / 24).toFixed(3)})"></i>`); }
+function secretAt(e) {                                                // the nearest hidden thing under the pointer that shows at this hour
+  if (!$('panel').hidden || !idx || trip || opening || immersed || every > 0) return -1;
+  const [x, y] = dotAt(e), n = Math.ceil((e.pointerType === 'touch' ? 24 : 12) * dpr / cell); let best = -1, near = n + 1;
+  const up = SECRETS.map((q, i) => shows(q, time) > .35 ? i : -1).filter(i => i >= 0); if (!up.length) return -1;
+  for (let b = Math.max(0, y - n); b <= Math.min(H - 1, y + n); b++) for (let a = Math.max(0, x - n); a <= Math.min(W - 1, x + n); a++) {
+    const d = Math.hypot(a - x, b - y), k = idx[b * W + a]; if (d >= near) continue;
+    for (const i of up) if (SECRETS[i].slots.some(([s, m]) => s < 256 && k >= s && k < s + m)) { near = d; best = i; }
+  }
+  return best;
+}
+function reveal(i) {
+  const q = SECRETS[i], fresh = !found.has(i);
+  if (fresh) { found.add(i); keep(); showFound(); mark(q); chime(i); }
+  say(q.say, 6.5);
+  let x0 = W, x1 = 0, y0 = H, y1 = 0;
+  for (let k = 0; k < idx.length; k++) if (q.slots.some(([s, m]) => idx[k] >= s && idx[k] < s + m && s < 256)) { const x = k % W, y = k / W | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 - x0 < 150 && cell < rest * 2) { go({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 8, cell: Math.round(rest * (x1 - x0 < 60 ? 2.8 : 1.8)) }); lookBack = 6; }   // a small thing is shown from nearer, then the view goes home
+  if (fresh && !left()) setTimeout(() => { if (!everyLeft && !trip) allAtOnce(true); }, 7000);
+}
+// a still thing that has gone unnoticed for a while catches the light now and then
+const SHY = ['Rainbow', 'The keeper', 'Stepping stones', 'The fox', 'Closed flowers', 'The house in the water', 'The ship'];
+function notice(dt) { SECRETS.forEach((q, i) => wait[i] = !found.has(i) && shows(q, time) > .6 ? wait[i] + dt : 0); }
+function glimmer() {
+  if (opening || trip || immersed || every > 0 || ending) return;
+  SECRETS.forEach((q, i) => {
+    if (!(wait[i] > 3) || !SHY.includes(q.name)) return;
+    const a = calm ? .15 : .42 * Math.max(0, Math.sin((wait[i] - 3) * 1.5)) ** 3;
+    for (const [s, n] of q.slots) for (let k = s; k < Math.min(s + n, 256); k++) for (let c = 0; c < 3; c++) live[k * 3 + c] += ([255, 244, 208][c] - live[k * 3 + c]) * a;
+  });
+}
+function allAtOnce(last) {
+  everyLeft = 18; tour = false; ended = true; keep(); showFound(); go(HOME()); $('every').setAttribute('aria-pressed', true);
+  say(last ? 'That was the last of the fifteen. Every hour, at once.' : 'Every hour, at once. It was all in the picture from the start.', 8); [0, 1, 2, 3, 4].forEach(i => setTimeout(chime, i * 260, i));
+}
+$('every').onclick = () => { if (everyLeft > 0) everyLeft = 0; else { if (innerWidth <= 700) $('more').onclick(); allAtOnce(); } };
+
+// ================================================================ the hours
+const slider = $('t');
+function showTime(fromSlider) {
+  const name = setHour(time), h = Math.floor(time), m = Math.floor((time - h) * 60 + 1e-6), odd = every > .5;
+  const label = odd ? 'Every hour' : name, clock = odd ? '--:--' : String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  if ($('hour').textContent !== label) $('hour').textContent = label;
+  if ($('clock').textContent !== clock) { $('clock').textContent = clock; slider.setAttribute('aria-valuetext', label + ', ' + clock); }
+  if (!fromSlider) slider.value = time;
+}
+function showPlay() {
+  const l = playing ? 'Stop the day' : 'Play the day'; $('play').setAttribute('aria-label', l); $('play').title = l;
+  $('play').innerHTML = playing ? '<svg viewBox="0 0 16 16"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg>' : '<svg viewBox="0 0 16 16"><path d="M3 0h3v2h3v2h3v2h2v4h-2v2H9v2H6v2H3z"/></svg>';
+}
+$('play').onclick = () => { if (trip) return; rush = 0; playing = !playing; everyLeft = 0; showPlay(); };
+slider.oninput = () => { time = Math.min(+slider.value, 23.999); playing = false; explore(true); everyLeft = 0; showPlay(); showTime(true); mixSound(); draw(); };
+const dayStrip = () => slider.style.setProperty('--day', 'linear-gradient(90deg,' + [...pals, { ...pals[0], t: 24 }].map(p => {
+  const o = DATA.sky * 3; return `rgb(${p.off[o]},${p.off[o + 1]},${p.off[o + 2]}) ${(p.t / 24 * 100).toFixed(1)}%`; }).join(',') + ')');
+
+// ================================================================ sound: slow, soft keys, made as they play. They rest when the colours stop.
+// Four chords, a bass note, a few notes of tune. The hour only leans on it: fewer notes at night, a few more by day.
+const CHORDS = [[41, 57, 60, 64, 67], [40, 55, 60, 64, 71], [38, 53, 57, 60, 64], [45, 55, 60, 64, 67]], TUNE = [72, 74, 76, 79, 81, 84], BAR = 9, LOUD = .68;
+const FELT = [[1, 1], [2.001, .26], [3.004, .09], [4.01, .03]], GLASS = [[1, 1], [2.004, .22], [3.01, .10], [5.4, .02]];
+const hz = m => 440 * 2 ** ((m - 69) / 12), pickOf = a => a[Math.floor(Math.random() * a.length)];
+function strike(c, to, t, m, vol, parts, rise, fall) {                // a few pure tones, each dying at its own pace
+  parts.forEach(([mul, amp], i) => {
+    const o = c.createOscillator(), v = c.createGain(), d = fall / (1 + i * .9); o.frequency.value = hz(m) * mul;
+    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol * amp, t + rise); v.gain.setTargetAtTime(0, t + rise, d / 4);
+    o.connect(v).connect(to); o.start(t); o.stop(t + rise + d * 2);
+  });
+}
+function bar(c, to, t, ch, day) {
+  strike(c, to, t, ch[0], .20, FELT, .012, 9);
+  ch.slice(1).forEach((m, i) => strike(c, to, t + .75 * (i + 1) + Math.random() * .05, m, .105 - i * .010, FELT, .010, 6));
+  const n = 1 + Math.round(day * 2 + Math.random()); let at = 4.1, k = Math.floor(Math.random() * 4) + (day > .5 ? 1 : 0);
+  for (let i = 0; i < n; i++) { strike(c, to, t + at, TUNE[k], .085, FELT, .010, 5); at += pickOf([.75, 1.5, 1.5]); k = clamp(k + pickOf([-2, -1, -1, 1]), 0, 5); }
+}
+function room(c, out) {                                                // a large soft room, made from fading noise
+  const bus = c.createGain(), wet = c.createGain(), echo = c.createConvolver(), soft = c.createBiquadFilter(), thin = c.createBiquadFilter();
+  const n = Math.floor(c.sampleRate * 5), b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { const x = i / n; y += ((Math.random() * 2 - 1) - y) * (.5 - .42 * x); d[i] = y * Math.min(1, i / 900) * (1 - x) ** 3.2; } }
+  echo.buffer = b; soft.type = 'lowpass'; soft.frequency.value = 3200; wet.gain.value = .8;
+  thin.type = 'highpass'; thin.frequency.value = 220;                  // no low notes in the echo, or they pile up
+  bus.connect(soft); soft.connect(out); soft.connect(thin).connect(echo).connect(wet).connect(out);
+  return bus;
+}
+let ac = null, master = null, keys = null, on = false, nextBar = 0, chord = 0;
+const daylight = () => every > .5 ? 1 : clamp(1 - (Math.abs(time - 13) - 4) / 4, 0, 1);
+function compose() {                                                   // always one bar ahead
+  if (!ac || !on || held || document.hidden) return;
+  if (nextBar < ac.currentTime) nextBar = ac.currentTime + .15;
+  if (nextBar - ac.currentTime < 1.5) { bar(ac, keys, nextBar, CHORDS[chord++ % 4], daylight()); nextBar += BAR; }
+}
+function mixSound() {
+  if (!master) return;
+  const play = on && !held && !document.hidden;
+  master.gain.setTargetAtTime(play ? LOUD : 0, ac.currentTime, play ? .5 : .25);
+}
+function chime(i) { if (on && ac && !held) strike(ac, keys, ac.currentTime + .02, [76, 79, 81, 84, 88][i], .10, GLASS, .012, 7); }
+$('sound').onclick = () => {
+  on = !on; $('sound').setAttribute('aria-pressed', on);
+  if (on && !ac) { ac = new AudioContext(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination); keys = room(ac, master); setInterval(compose, 400); }
+  if (on) { ac.resume(); compose(); }
+  mixSound();
+};
+document.addEventListener('visibilitychange', mixSound);
+
+// ================================================================ the opening: so close that there is nothing but numbers, then back
+let opening = true, at = 0, line = -1;
+const LINES = [[.5, 'Every square here is a number.'], [3.3, 'None of them will ever move.'], [6.1, 'Only the colours do.'], [8.7, '']], PULL = [6.8, 15.2];
+const START = PLACES[0].view.start;
+function openingStep(dt) {
+  at += dt;
+  const k = LINES.findLastIndex(l => l[0] <= at);
+  if (k !== line) { line = k; LINES[k][1] ? say(LINES[k][1]) : hush(); }                   // quiet before the picture appears
+  const near = Math.round(Math.max(54, Math.max(art.width, art.height) / dpr / 15) * dpr), home = HOME(), p = clamp((at - PULL[0]) / (PULL[1] - PULL[0]), 0, 1);
+  const e = p * p * p * (p * (p * 6 - 15) + 10);
+  cell = Math.exp(Math.log(near) + (Math.log(home.cell) - Math.log(near)) * e);
+  const m = (1 / near - 1 / cell) / (1 / near - 1 / home.cell);
+  cx = START.x + (home.x - START.x) * m; cy = START.y + (home.y - START.y) * m; bound();
+  if (p === 1) endOpening();
+}
+function endOpening() {
+  if (!opening) return;
+  opening = false; document.body.classList.remove('opening'); hush();
+  if (cell !== rest) go(HOME());
+  playing = tour = !calm; stay = DATA.stay; showPlay(); showNear(); arrived(); rested = -5;
+}
+$('skip').onclick = endOpening;
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (immersed) immerse(false); else if (opening) endOpening(); else if (ending) { if ($('end').hidden) endCard(); else $('stayhere').onclick(); } else if (trip) hurry(); else if (isClose()) go(HOME()); });
+
+// ================================================================ from picture to picture: into a lantern until there are only numbers, and out of a lantern somewhere else
+let trip = null, trips = 0, tour = false, stay = 0;                               // tour: it goes on by itself; stay: hours left here
+const FIRST = { in: 3, swap: 1.4, out: 4 }, LATER = { in: 1.7, swap: .8, out: 2.2 };   // the first time it is new; after that it should not be in the way
+const glideTo = x => x * x * x * (x * (x * 6 - 15) + 10);
+function enter(k) {
+  here = k; DATA = PLACES[k]; SECRETS = DATA.secrets; VIEW = DATA.view; TIDE = DATA.tide; found = founds[k]; lookBack = 0;
+  pals = DATA.pals ??= DATA.hours.map(h => ({ ...h, off: unpack(h.off), on: unpack(h.on) })); EVERY = DATA.all ??= unpack(DATA.every);
+  N = EVERY.length; base = new Float32Array(N); live = new Float32Array(N); idx = DATA.idx; flock = 0; pick = told = -1; wait = SECRETS.map(() => 0); dim.fill(1); boxDim.fill(1);
+  groupOf.fill(-1); DATA.groups.forEach((q, i) => groupOf.fill(i, q[0], q[0] + q[1]));
+  art.setAttribute('aria-label', VIEW.label); dayStrip();
+  document.querySelectorAll('.track i').forEach(m => m.remove()); SECRETS.forEach((q, i) => found.has(i) && mark(q));
+  tell(); showFound(); showTime();
+}
+function inside(k, other) {                                           // so close that this lantern is all there is. The same size at both ends, and always on the middle of a square
+  const [x, y, w, h] = PLACES[k].lamp, fill = ([, , a, b]) => Math.max(art.width / (a - 4), art.height / (b - 4));
+  return { x: Math.floor(x + w / 2) + .5, y: Math.floor(y + h / 2) + .5, cell: Math.round(Math.max(fill(PLACES[k].lamp), fill(PLACES[other].lamp))) };
+}
+// Left alone, the journey goes on by itself. From the first touch on it is the visitor's: it stays until they ask for the next picture.
+let roam = false, over = false, rush = 0;                              // over: the end has been seen this time round; rush: how fast the last night runs out, hours per second
+function explore(quiet) {
+  rush = 0; tour = false; if (roam) return;
+  roam = true; if (!quiet) say(`Stay as long as you like. To move on, press "${$('follow').textContent}".`, 6);
+}
+function toDawn() {                                                    // at the last picture the lantern leads to the sunrise
+  const end = (DATA.arrive + DATA.stay) % 24, d = ((end - time) % 24 + 24) % 24;
+  roam = true; tour = false; everyLeft = 0; lookBack = 0; hush(); if (!$('panel').hidden) $('more').onclick();
+  go(HOME());
+  if (calm) { time = end; showTime(); }
+  if (calm || d > 18) return finish();                                 // the sun is up already
+  stay = d; rush = Math.max(24 / 110, d / 7); playing = true; showPlay();
+}
+function follow() {
+  if (trip || opening) return;
+  if (here === PLACES.length - 1 && !over && !immersed) return toDawn();
+  closeEnd(); const k = (here + 1) % PLACES.length; if (!k) over = false;
+  rush = 0; tour = !calm && (immersed || !roam); travel(k, PLACES[k].arrive);
+}
+function travel(k, hour) {
+  if (trip || opening) return;
+  everyLeft = 0; want = null; lookBack = 0; hush();
+  if (!$('panel').hidden) $('more').onclick();
+  trip = { to: k, hour, at: 0, from: { x: cx, y: cy, cell }, near: inside(here, k), old: null, veil: 0, t: trips++ ? LATER : FIRST };
+  document.body.classList.add('trip');
+  if (calm) { swap(); land(); }
+}
+function hurry() { if (trip) trip.at = trip.old ? 99 : trip.t.in; }
+function swap() {
+  const old = document.createElement('canvas'); old.width = art.width; old.height = art.height; old.getContext('2d').drawImage(art, 0, 0);
+  if (trip.hour !== undefined) time = trip.hour;
+  trip.back = here; every = 0; enter(trip.to); stay = DATA.stay; trip.old = old; trip.veil = 1; trip.near = inside(here, trip.back); mixSound(); chime(here);
+}
+// between two places the move is even to the eye, and the lantern stays where the eye already is
+function between(a, b, e) {
+  cell = Math.exp(Math.log(a.cell) + (Math.log(b.cell) - Math.log(a.cell)) * e);
+  const m = a.cell === b.cell ? e : (1 / a.cell - 1 / cell) / (1 / a.cell - 1 / b.cell);
+  cx = a.x + (b.x - a.x) * m; cy = a.y + (b.y - a.y) * m; bound();
+}
+function tripStep(dt) {
+  trip.at += dt;
+  if (!trip.old) { between(trip.from, trip.near, glideTo(clamp(trip.at / trip.t.in, 0, 1))); if (trip.at >= trip.t.in) { draw(); swap(); trip.at = trip.t.in; } return; }
+  trip.veil = 1 - clamp((trip.at - trip.t.in - .1) / (trip.t.swap - .2), 0, 1);
+  const out = clamp((trip.at - trip.t.in - trip.t.swap) / trip.t.out, 0, 1);
+  between(trip.near, HOME(), glideTo(out));
+  if (out === 1) land();
+}
+function land() {
+  const h = HOME(), told = trip.hour !== undefined; trip = null; cx = h.x; cy = h.y; cell = h.cell; bound(); document.body.classList.remove('trip');
+  if (tour) playing = true;
+  showPlay(); showNear(); if (told) arrived(); draw();
+}
+function arrived() { say(hovers ? DATA.line : DATA.line.replace('click it', 'tap it'), 7); }
+$('follow').onclick = follow;
+
+// ================================================================ the end: the sun is up, the day stops, and the first three lines get their answer
+let ending = 0;                                                        // seconds into the end, 0 when it is not the end
+const LAST = [[.6, 'Nothing you saw ever moved.'], [4.4, 'Only the colours did.'], [7.8, '']];
+function finish() {
+  ended = over = true; rush = 0; keep(); showFound();
+  if (immersed) return follow();                                       // there it simply goes round
+  tour = false; playing = false; ending = .01; showPlay(); document.body.classList.add('ending');
+}
+function endStep(dt) {
+  const was = ending; ending += dt;
+  for (const [at, text] of LAST) if (was < at && ending >= at) text ? say(text, 3.2) : hush();
+  if (was < 8.6 && ending >= 8.6) endCard();
+}
+function endCard() {
+  if (!$('end').hidden) return;
+  ending = 9; hush(); const n = TOTAL - left();
+  $('tally').textContent = n === TOTAL ? 'You found all fifteen hidden things.' : n ? `You found ${n} of the ${TOTAL} things hidden along the way.` : `${TOTAL} things are hidden along the way. Each shows only at its own hour.`;
+  $('end').hidden = false;
+}
+function closeEnd() { ending = 0; $('end').hidden = true; document.body.classList.remove('ending'); }
+$('stayhere').onclick = () => { closeEnd(); playing = !calm; showPlay(); rested = 0; };
+$('again').onclick = () => { roam = false; follow(); };
+
+let immersed = false, lent = false, silenced = false;                  // lent: immersion turned the music on; silenced: the visitor turned it off
+function immerse(yes) {
+  if (yes === immersed || trip && yes) return;
+  if (yes) { closeEnd(); if (!$('panel').hidden) $('more').onclick(); hush(); lookBack = 0; everyLeft = 0; }
+  immersed = yes; document.body.classList.toggle('immersed', yes); rested = 0;
+  if (yes) {
+    if (!on && !silenced) { $('sound').onclick(); lent = true; }
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    if (cell !== rest) go(HOME());
+    if (!calm) { if (!tour) { const d = ((DATA.arrive + DATA.stay - time) % 24 + 24) % 24; stay = d <= DATA.stay ? d : DATA.stay; } tour = playing = true; showPlay(); }
+    if (held) { held = false; showHold(); mixSound(); }
+    document.activeElement?.blur();
+  } else {
+    if (roam) tour = false;
+    if (lent && on) $('sound').onclick();
+    lent = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+}
+$('immerse').onclick = () => immerse(true); $('leave').onclick = () => immerse(false);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) immerse(false); });
+$('sound').addEventListener('click', () => silenced = !on);
+
+let rested = 0, lastX = 0, lastY = 0;                                  // seconds since anyone touched anything: then the controls leave the picture alone
+const wake = () => { rested = Math.min(rested, 0); document.body.classList.remove('idle'); };
+addEventListener('pointermove', e => { if (Math.hypot(e.clientX - lastX, e.clientY - lastY) > 2) { lastX = e.clientX; lastY = e.clientY; wake(); } });
+for (const n of ['pointerdown', 'keydown', 'wheel']) addEventListener(n, wake, { passive: true });
+const hovers = matchMedia('(hover: hover)').matches;
+function restStep(dt) {
+  const busy = !$('panel').hidden || document.querySelector(':is(#bar, #hunt) :focus-visible') || hovers && !immersed && document.querySelector(':is(#bar, #hunt):hover');
+  rested = busy ? Math.min(rested, 0) : rested + dt;
+  if (rested > (immersed ? 2 : 3.5)) document.body.classList.add('idle');
+}
+
+// ================================================================ go
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = (now - last) / 1000;
+  if (dt < (opening || want || trip ? 1 / 70 : 1 / 33)) return;              // 30 a second is plenty, and kind to a phone; smooth while the view moves
+  last = now;
+  const step = Math.min(dt, .1);
+  if (opening) openingStep(step);
+  if (trip) tripStep(step);
+  if (ending) endStep(step);
+  restStep(step);
+  if (lookBack && (lookBack -= step) <= 0) { lookBack = 0; go(HOME()); }
+  const glided = glide(step), dimming = dimStep(step);
+  if (!held) sec += step;
+  everyLeft = Math.max(0, everyLeft - step);
+  const e0 = every; every = clamp(every + (everyLeft > 0 ? step : -step) / 2.5, 0, 1);
+  if (!everyLeft && e0 > 0) $('every').setAttribute('aria-pressed', false);
+  if (every !== e0 || (playing && !every)) {
+    if (playing && !every && !opening && !trip) {
+      const pace = rush || 24 / 110; time = (time + step * pace) % 24;                            // a day in under two minutes
+      if ((tour || rush) && (stay -= step * pace) < 0 && cell === rest && !want && !lookBack && $('panel').hidden && !fingers.size) here < PLACES.length - 1 ? follow() : finish();
+    }
+    showTime(); mixSound();
+  }
+  notice(step);
+  if (!held || glided || dimming || opening || trip || playing || every !== e0) draw();
+}
+const open = s => new Response(new Blob([unpack(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+Promise.all(PLACES.map(q => open(q.picture))).then(all => {
+  all.forEach((b, k) => PLACES[k].idx = new Uint8Array(b));
+  enter(0); showPlay(); showHold(); size();
+  if (calm) endOpening();
+  draw(); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+});
+</script>
+</body>
+</html>
